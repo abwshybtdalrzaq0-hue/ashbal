@@ -467,17 +467,24 @@ function report(id,m){
 }
 $("pub").onclick=async()=>{
   if(!ready||!fs)return;
-  const cubs=sorted().filter(([,m])=>m.role==="cub"&&m.user),names=cubs.map(([,m])=>m.user);
-  const dup=names.find((u,i)=>names.indexOf(u)!==i||LEADERS.includes(u));
+  const cubs=sorted().filter(([,m])=>m.role==="cub"),names=cubs.map(([,m])=>m.user).filter(Boolean);
+  const dup=names.find((u,i)=>names.indexOf(u)!==i||LEADERS.includes(u)||u==="parents");
   if(dup){$("pubinfo").textContent="اسم الدخول «"+dup+"» متكرر أو خاص بقائد. غيّره أولاً.";return}
   $("pubinfo").textContent="جاري التحديث...";
   try{
     const old=await fs.collection("reports").get(),batch=fs.batch();
-    old.docs.forEach(d=>{if(!names.includes(d.id))batch.delete(d.ref)});
-    cubs.forEach(([id,m])=>batch.set(fs.collection("reports").doc(m.user),report(id,m)));
+    old.docs.forEach(d=>{if(!cubs.some(([id,m])=>(m.user||id)===d.id))batch.delete(d.ref)});
+    cubs.forEach(([id,m])=>batch.set(fs.collection("reports").doc(m.user||id),report(id,m)));
     await batch.commit();$("pubinfo").textContent="تم تحديث "+cubs.length+" صفحة.";
   }catch{$("pubinfo").textContent="لم يتم التحديث. تأكد من الإنترنت."}
 };
+function showAll(list){
+  const rs=list.sort((a,b)=>a.name.localeCompare(b.name,"ar"));
+  if(!rs.length){showParent(null);return}
+  const nodes=[];
+  rs.forEach(r=>{showParent(r);nodes.push(el("div",{},...$("pbody").childNodes),el("hr",{}))});
+  $("pbody").replaceChildren(...nodes);
+}
 function showParent(r){
   const line=t=>el("div",{textContent:t}),head=t=>el("h2",{textContent:t});
   $("pbody").replaceChildren(...(!r?[line("لا يوجد تقرير بعد. تواصل مع القائد.")]:[
@@ -499,6 +506,7 @@ else{
     if(!user||started)return;started=true;$("login").hidden=true;
     const u=user.email.split("@")[0];
     if(LEADERS.includes(u))startLeader();
+    else if(u==="parents"){$("parent").hidden=false;fs.collection("reports").onSnapshot(q=>showAll(q.docs.map(d=>d.data())),()=>showParent(null))}
     else{$("parent").hidden=false;fs.collection("reports").doc(u).onSnapshot(d=>showParent(d.data()),()=>showParent(null))}
   });
 }
