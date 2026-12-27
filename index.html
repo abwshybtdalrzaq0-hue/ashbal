@@ -473,7 +473,7 @@ $("pub").onclick=async()=>{
   $("pubinfo").textContent="جاري التحديث...";
   try{
     const old=await fs.collection("reports").get(),batch=fs.batch();
-    old.docs.forEach(d=>{if(!cubs.some(([id,m])=>(m.user||id)===d.id))batch.delete(d.ref)});
+    old.docs.forEach(d=>{if(d.id!=="_notice"&&!cubs.some(([id,m])=>(m.user||id)===d.id))batch.delete(d.ref)});
     cubs.forEach(([id,m])=>batch.set(fs.collection("reports").doc(m.user||id),report(id,m)));
     await batch.commit();$("pubinfo").textContent="تم تحديث "+cubs.length+" صفحة.";
   }catch{$("pubinfo").textContent="لم يتم التحديث. تأكد من الإنترنت."}
@@ -506,8 +506,29 @@ else{
     if(!user||started)return;started=true;$("login").hidden=true;
     const u=user.email.split("@")[0];
     if(LEADERS.includes(u))startLeader();
-    else if(u==="parents"){$("parent").hidden=false;fs.collection("reports").onSnapshot(q=>showAll(q.docs.map(d=>d.data())),()=>showParent(null))}
+    else if(u==="parents"){$("parent").hidden=false;fs.collection("reports").onSnapshot(q=>showAll(q.docs.filter(d=>d.id!=="_notice").map(d=>d.data())),()=>showParent(null))}
     else{$("parent").hidden=false;fs.collection("reports").doc(u).onSnapshot(d=>showParent(d.data()),()=>showParent(null))}
   });
 }
+
+;(()=>{
+const ref=()=>fs.collection("reports").doc("_notice");
+const show=document.createElement("div");
+show.style.cssText="white-space:pre-wrap;border:2px solid #f0c030;border-radius:12px;padding:12px;margin:12px 0";
+show.hidden=true;$("parent").prepend(show);
+const box=document.createElement("textarea");
+box.rows=4;box.placeholder="إعلان لأولياء الأمور: الموعد، المكان، المطلوب";box.style.width="100%";
+const btn=document.createElement("button");btn.type="button";btn.textContent="نشر الإعلان";btn.style.width="100%";
+const msg=document.createElement("p");
+const pub=[...document.querySelectorAll("button")].find(b=>b.textContent.includes("تحديث صفحات أولياء"));
+pub.before(box,btn,msg);
+btn.onclick=()=>{msg.textContent="جاري النشر...";ref().set({text:box.value.trim()}).then(()=>msg.textContent="تم النشر ✓",()=>msg.textContent="تعذر النشر")};
+let off;
+firebase.auth().onAuthStateChanged(u=>{
+  if(off){off();off=null}
+  show.hidden=true;box.value="";msg.textContent="";
+  if(!u)return;
+  off=ref().onSnapshot(d=>{const t=(d.data()||{}).text||"";box.value=t;show.hidden=!t;show.textContent="📢 إعلان\n"+t},()=>{});
+});
+})();
 </script>
